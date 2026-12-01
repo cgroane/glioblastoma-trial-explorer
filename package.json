@@ -1,0 +1,33 @@
+{
+  "name": "glioblastoma-trial-explorer",
+  "private": true,
+  "type": "module",
+  "description": "Explore recurrent glioblastoma clinical trials: ClinicalTrials.gov → DynamoDB → static site on CloudFront.",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "local:up": "docker compose up -d --wait",
+    "local:down": "docker compose down",
+    "sync": "npm run sync -w @gte/pipeline",
+    "export": "npm run export -w @gte/pipeline",
+    "fixtures:refresh": "npm run fixtures:refresh -w @gte/pipeline"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  }
+}

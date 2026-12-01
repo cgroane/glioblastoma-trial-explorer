@@ -1,0 +1,36 @@
+# Local "dev" environment. Mirrors the AWS services the pipeline talks to.
+#   npm run local:up    → start (waits for healthchecks)
+#   npm run local:down  → stop
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:latest
+    # -inMemory keeps dev disposable; re-seed with `npm run sync` (uses fixtures by default).
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -o /dev/null http://localhost:8000 || exit 1"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  opensearch:
+    # Only needed for the search-indexer tests (D-015). Not deployed in AWS for the demo.
+    image: opensearchproject/opensearch:2
+    profiles: ["search"]
+    environment:
+      - discovery.type=single-node
+      - DISABLE_SECURITY_PLUGIN=true
+      - DISABLE_INSTALL_DEMO_CONFIG=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'curl -s http://localhost:9200/_cluster/health | grep -qE ''"status":"(green|yellow)"''',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30

@@ -4,6 +4,13 @@ import { canonicalJson, sha256 } from "../hash.ts";
 import { tagConditions } from "./conditions.ts";
 import { cleanText, normalizePhases, phaseGroupOf, toPartialDate, uniqSorted } from "./fields.ts";
 
+/**
+ * Bump whenever normalization logic changes in a way that changes output (new tag rule, new field, bug fix).
+ * Change detection keys on raw-content hash AND this version: same upstream bytes + newer code must still
+ * be rewritten, or improvements would never reach already-stored trials.
+ */
+export const NORMALIZER_VERSION = 1;
+
 export type NormalizeResult =
   | { ok: true; trial: Trial; rawCanonical: string }
   | { ok: false; id: string | null; stage: "raw" | "normalized"; errors: string[] };
@@ -114,6 +121,7 @@ export function normalizeStudy(raw: unknown): NormalizeResult {
     countries: uniqSorted(locations.flatMap((l) => (l.country ? [l.country] : []))),
     hasResults: s.hasResults ?? false,
     flags,
+    curation: { note: null, overriddenFields: [] },
     source: {
       registry: "clinicaltrials.gov",
       url: `https://clinicaltrials.gov/study/${id}`,

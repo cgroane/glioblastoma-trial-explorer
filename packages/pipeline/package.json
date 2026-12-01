@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p .",
     "sync": "tsx --env-file-if-exists=../../.env.local src/cli/sync.ts",
     "export": "tsx --env-file-if-exists=../../.env.local src/cli/export.ts",
-    "fixtures:refresh": "tsx src/cli/refresh-fixtures.ts"
+    "fixtures:refresh": "tsx src/cli/refresh-fixtures.ts",
+    "db:init": "tsx --env-file-if-exists=../../.env.local src/cli/db-init.ts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1183.0",

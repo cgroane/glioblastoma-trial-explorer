@@ -122,6 +122,15 @@ export const Trial = z.object({
   hasResults: z.boolean(),
   flags: z.array(QualityFlag),
 
+  /**
+   * Transparency for human corrections (content/overrides.json). Readers can see that a field was edited and
+   * why, instead of curated values silently replacing registry data.
+   */
+  curation: z.object({
+    note: z.string().nullable(),
+    overriddenFields: z.array(z.string()),
+  }),
+
   source: z.object({
     registry: z.literal("clinicaltrials.gov"),
     url: z.url(),

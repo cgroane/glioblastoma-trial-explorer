@@ -21,7 +21,10 @@
     "local:down": "docker compose down",
     "sync": "npm run sync -w @gte/pipeline",
     "export": "npm run export -w @gte/pipeline",
-    "fixtures:refresh": "npm run fixtures:refresh -w @gte/pipeline"
+    "fixtures:refresh": "npm run fixtures:refresh -w @gte/pipeline",
+    "db:init": "npm run db:init -w @gte/pipeline",
+    "test:int": "vitest run --project integration",
+    "seed": "npm run db:init && npm run sync && npm run export"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",

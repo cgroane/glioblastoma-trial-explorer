@@ -13,7 +13,6 @@ out/
 # env & secrets — only .env.example is committed
 .env
 .env.*
-!.env.example
 
 # terraform
 .terraform/

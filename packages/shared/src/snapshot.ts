@@ -70,5 +70,10 @@ export const Manifest = z.object({
   }),
   /** SHA-256 of index.json, so clients/CI can verify they got the file the manifest points at. */
   indexSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  /**
+   * SHA-256 of the published *content* (trials + glossary), independent of snapshotId/timestamps. If a new
+   * export has the same contentSha256 as the live manifest, publishing is skipped — no pointless rebuilds.
+   */
+  contentSha256: z.string().regex(/^[a-f0-9]{64}$/),
 });
 export type Manifest = z.infer<typeof Manifest>;

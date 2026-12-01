@@ -16,6 +16,9 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["packages/*/src/**/*.int.test.ts"],
+          // Real I/O against DynamoDB Local: whole-cohort syncs take a few seconds.
+          testTimeout: 60_000,
+          hookTimeout: 60_000,
         },
       },
     ],

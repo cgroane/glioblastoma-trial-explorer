@@ -6,7 +6,8 @@
 #
 # Steps:
 #   1. read the env's Terraform outputs (bucket, distribution)
-#   2. download the live snapshot (manifest + the snapshot it points at) from S3
+#   2. download the live snapshot (manifest + the snapshot it points at) from S3; a brand-new environment
+#      has none yet, so run its first sync and wait for the publisher
 #   3. `next build` against it — the build validates the data with the shared schemas and FAILS on bad data
 #   4. upload: content-hashed assets first (immutable), then HTML (short cache) — never touching data/,
 #      which belongs to the publisher Lambda
@@ -27,6 +28,27 @@ URL="$(tf_out site_url)"
 echo "→ $ENV: s3://$BUCKET  ($URL)"
 
 # ── 2. Snapshot ─────────────────────────────────────────────────────────────────────────────────────────
+# A brand-new environment has no data yet: its first scheduled sync could be up to 12 h away. Run that sync now
+# (the same Lambda the schedule runs) and wait for the publisher to write the first snapshot, so a new
+# environment comes up in one deploy. Every later deploy skips this.
+if ! aws s3api head-object --bucket "$BUCKET" --key data/manifest.json >/dev/null 2>&1; then
+  SYNC_FN="$(tf_out sync_function)"
+  echo "→ no published data yet (new environment): running the first sync ($SYNC_FN)"
+  err="$(aws lambda invoke --function-name "$SYNC_FN" --cli-read-timeout 330 \
+    --query FunctionError --output text "$WORK/sync-result.json")"
+  if [ "$err" != "None" ]; then
+    echo "first sync failed ($err):"; cat "$WORK/sync-result.json"; echo; exit 1
+  fi
+  # The publisher batches stream events for up to 60 s, then exports; allow 5 minutes in all.
+  echo "→ sync done; waiting for the publisher to write the first snapshot"
+  for _ in $(seq 1 30); do
+    aws s3api head-object --bucket "$BUCKET" --key data/manifest.json >/dev/null 2>&1 && break
+    sleep 10
+  done
+  aws s3api head-object --bucket "$BUCKET" --key data/manifest.json >/dev/null 2>&1 \
+    || { echo "no snapshot published within 5 minutes; check the publish Lambda's logs"; exit 1; }
+fi
+
 mkdir -p "$WORK/data"
 aws s3 cp "s3://$BUCKET/data/manifest.json" "$WORK/data/manifest.json" --only-show-errors
 SNAPSHOT="$(node -p "require('$WORK/data/manifest.json').snapshotId")"

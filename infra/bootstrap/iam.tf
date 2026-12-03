@@ -12,7 +12,7 @@
 # ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 locals {
-  oidc_sub_prefix = "repo:${var.github_repo}"
+  oidc_sub_prefix = var.github_oidc_subject_prefix
   github_env_name = { staging = "staging", prod = "production" }
 }
 

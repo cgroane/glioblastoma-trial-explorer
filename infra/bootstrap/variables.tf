@@ -3,10 +3,16 @@ variable "region" {
   default = "us-east-1"
 }
 
-variable "github_repo" {
-  description = "owner/name of the GitHub repository allowed to assume the CI roles"
+variable "github_oidc_subject_prefix" {
+  description = <<-EOT
+    Start of the `sub` claim in this repository's GitHub OIDC tokens; only tokens starting with it can assume
+    the CI roles. This repo uses GitHub's immutable subject format, which includes the numeric owner and repo
+    IDs ("repo:<owner>@<owner_id>/<name>@<repo_id>"), so a deleted-and-recreated repo with the same name can't
+    assume these roles. Look it up with:
+      gh api repos/<owner>/<name>/actions/oidc/customization/sub --jq .sub_claim_prefix
+  EOT
   type        = string
-  default     = "cgroane/glioblastoma-trial-explorer"
+  default     = "repo:cgroane@10970973/glioblastoma-trial-explorer@1479809056"
 }
 
 variable "monthly_budget_usd" {

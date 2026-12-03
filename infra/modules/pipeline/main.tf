@@ -317,7 +317,7 @@ resource "aws_sns_topic_subscription" "email" {
 locals {
   alarms = {
     sync-errors = {
-      description = "The nightly sync failed (guard tripped, upstream down, or a bug). Last good data stays live."
+      description = "The scheduled sync failed (guard tripped, upstream down, or a bug). Last good data stays live."
       namespace   = "AWS/Lambda", metric = "Errors", stat = "Sum", period = 3600, missing = "notBreaching"
       comparison  = "GreaterThanOrEqualToThreshold"
       dimensions  = { FunctionName = aws_lambda_function.sync.function_name }

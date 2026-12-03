@@ -30,7 +30,7 @@ The same `Trial` schema is enforced at all three checkpoints. A record that reac
 
 ## The cohort
 
-Interventional studies on ClinicalTrials.gov with the condition *recurrent glioblastoma* that started on or after
+Interventional studies on ClinicalTrials.gov with the condition _recurrent glioblastoma_ that started on or after
 2020-01-01: **131 trials** as of 2026-12-01. The query is in
 [`packages/pipeline/src/ctgov/query.ts`](../packages/pipeline/src/ctgov/query.ts).
 
@@ -51,17 +51,17 @@ verbosity costs little on the wire (the 108 KB index is 15 KB gzipped).
 
 Formats considered and not used:
 
-| Format | Why not |
-|---|---|
-| CSV | Flat. Interventions, locations and phases are lists, so it would need multiple files plus joins, or encoded cells |
-| One big JSON file | The list page would download every trial's eligibility text (median 5 KB, up to 17 KB each) that it never shows |
-| Parquet / Arrow | Good for analytics, but needs a library in the browser and isn't readable by hand |
-| SQLite in the browser (sql.js) | A ~1 MB WASM download to query 131 rows |
+| Format                         | Why not                                                                                                           |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| CSV                            | Flat. Interventions, locations and phases are lists, so it would need multiple files plus joins, or encoded cells |
+| One big JSON file              | The list page would download every trial's eligibility text (median 5 KB, up to 17 KB each) that it never shows   |
+| Parquet / Arrow                | Good for analytics, but needs a library in the browser and isn't readable by hand                                 |
+| SQLite in the browser (sql.js) | A ~1 MB WASM download to query 131 rows                                                                           |
 
 **Why split into index + per-trial files + manifest.**
 
 - **`index.json`** holds only the ~20 fields the list, chart, filters and search need, for every trial. Its type
-  (`TrialSummary`) is *derived* from `Trial` with `.pick()`/`.extend()`, so the list can't drift from the detail pages.
+  (`TrialSummary`) is _derived_ from `Trial` with `.pick()`/`.extend()`, so the list can't drift from the detail pages.
 - **`trials/<id>.json`** holds the full record, which only the detail page needs. All 131 together are 1.6 MB, mostly
   eligibility text.
 - **`manifest.json`** is a few hundred bytes. It says which snapshot is current, when it was generated, when the upstream
@@ -137,42 +137,42 @@ condition strings, curation notes and the source URL plus raw-payload hash.
 The rule: **`null` means "the registry didn't say".** Nothing is filled in with a default, and uncertainty is stored as
 data so the interface can be honest about it.
 
-| Situation | How it's modelled | What the reader sees |
-|---|---|---|
-| Enrollment not reported | `enrollment.count = null`, flag `enrollment_missing` | "Not reported", never 0 |
-| A real enrollment of 0 (withdrawn before anyone joined) | `count = 0`, kept | 0 |
-| Estimated vs actual numbers and dates | `kind: "estimated" \| "actual"` on enrollment and every date | "(est.)" beside the value |
-| Month-only dates ("2021-03") | `precision: "month"`; never padded to "2021-03-01" | "Mar 2021" |
-| Status `UNKNOWN` (past its completion date, not verified for 2+ years) | `statusGroup = "unverified"`, `lastKnownStatus` keeps what it said before | An "Unverified" badge, and on the trial page: "It was last reported as Recruiting (last verified Dec 2022)" |
-| Trial stopped early | `whyStopped` kept verbatim | The reason, shown on the card and page |
-| Combined phases ("Phase 1/Phase 2") | `phases` is a list; `phaseGroup = "1_2"` is its own chart column | Counted once, not twice, and not merged into either phase |
-| No phase because it isn't a drug trial (devices, procedures) | `phaseGroup = "not_applicable"` | Kept separate from "unspecified" (genuinely missing) |
-| Free-text conditions (140+ spellings, including biomarkers and drug names) | `conditions.raw` kept; `conditions.tags` derived by rules | Filters on tags; the original text on the detail page |
-| Status values the registry adds in future | Upstream enums are strict | The record is quarantined and reported, not guessed at |
+| Situation                                                                  | How it's modelled                                                         | What the reader sees                                                                                        |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Enrollment not reported                                                    | `enrollment.count = null`, flag `enrollment_missing`                      | "Not reported", never 0                                                                                     |
+| A real enrollment of 0 (withdrawn before anyone joined)                    | `count = 0`, kept                                                         | 0                                                                                                           |
+| Estimated vs actual numbers and dates                                      | `kind: "estimated" \| "actual"` on enrollment and every date              | "(est.)" beside the value                                                                                   |
+| Month-only dates ("2021-03")                                               | `precision: "month"`; never padded to "2021-03-01"                        | "Mar 2021"                                                                                                  |
+| Status `UNKNOWN` (past its completion date, not verified for 2+ years)     | `statusGroup = "unverified"`, `lastKnownStatus` keeps what it said before | An "Unverified" badge, and on the trial page: "It was last reported as Recruiting (last verified Dec 2022)" |
+| Trial stopped early                                                        | `whyStopped` kept verbatim                                                | The reason, shown on the card and page                                                                      |
+| Combined phases ("Phase 1/Phase 2")                                        | `phases` is a list; `phaseGroup = "1_2"` is its own chart column          | Counted once, not twice, and not merged into either phase                                                   |
+| No phase because it isn't a drug trial (devices, procedures)               | `phaseGroup = "not_applicable"`                                           | Kept separate from "unspecified" (genuinely missing)                                                        |
+| Free-text conditions (140+ spellings, including biomarkers and drug names) | `conditions.raw` kept; `conditions.tags` derived by rules                 | Filters on tags; the original text on the detail page                                                       |
+| Status values the registry adds in future                                  | Upstream enums are strict                                                 | The record is quarantined and reported, not guessed at                                                      |
 
 Seven **quality flags** are computed once in the pipeline, so the badges, the detail page and the About page always agree.
 Counts in the current data:
 
-| Flag | Trials |
-|---|---|
-| `enrollment_estimated` | 81 |
-| `no_detailed_description` | 32 |
-| `start_date_estimated` | 22 |
-| `dates_month_precision` | 22 |
-| `status_unverified` | 18 |
-| `no_locations` | 8 |
-| `enrollment_missing` | 0 |
+| Flag                      | Trials |
+| ------------------------- | ------ |
+| `enrollment_estimated`    | 81     |
+| `no_detailed_description` | 32     |
+| `start_date_estimated`    | 22     |
+| `dates_month_precision`   | 22     |
+| `status_unverified`       | 18     |
+| `no_locations`            | 8      |
+| `enrollment_missing`      | 0      |
 
 ### Condition tags
 
 Tags sit on four independent axes, so a trial can be, for example, `recurrent` + `glioblastoma` + `idh_wildtype`:
 
-| Axis | Tags |
-|---|---|
-| Setting | `recurrent`, `progressive`, `newly_diagnosed` |
-| Disease | `glioblastoma`, `gliosarcoma`, `astrocytoma_grade_4`, `other_glioma` |
+| Axis      | Tags                                                                                 |
+| --------- | ------------------------------------------------------------------------------------ |
+| Setting   | `recurrent`, `progressive`, `newly_diagnosed`                                        |
+| Disease   | `glioblastoma`, `gliosarcoma`, `astrocytoma_grade_4`, `other_glioma`                 |
 | Biomarker | `idh_wildtype`, `idh_mutant`, `mgmt_methylated`, `mgmt_unmethylated`, `egfr_altered` |
-| Scope | `other_cancer` (trials that also enroll other cancers) |
+| Scope     | `other_cancer` (trials that also enroll other cancers)                               |
 
 The rules are conservative on purpose. "WHO Grade 4 Glioma" is **not** tagged `glioblastoma`, because under the 2021 WHO
 classification it could be an IDH-mutant astrocytoma. We tag what the text says; we don't diagnose. Every rule is pinned by
@@ -189,15 +189,15 @@ normalized data for contact fields and any email-address pattern.
 
 ## Relationships
 
-| Relationship | Shape | Where |
-|---|---|---|
-| Trial → interventions | one-to-many, embedded | `Trial.interventions[]` |
-| Trial ↔ intervention type | many-to-many | `interventionTypes[]`, distinct and sorted; used for filtering and counts |
-| Trial → locations / countries | one-to-many, embedded | `locations[]`; `countries[]` is derived and distinct |
-| Trial → sponsor, collaborators | embedded | `sponsor`, `collaborators[]` |
-| Trial → glossary terms | by key | The UI links terms (phase, randomized, …) to `glossary.json` |
-| Trial → change history | one-to-many, in DynamoDB | `CHANGE#…` items under the trial's partition |
-| Trial → raw payload | claim check | `source.rawSha256` → the payload in the versioned raw S3 bucket |
+| Relationship                   | Shape                    | Where                                                                     |
+| ------------------------------ | ------------------------ | ------------------------------------------------------------------------- |
+| Trial → interventions          | one-to-many, embedded    | `Trial.interventions[]`                                                   |
+| Trial ↔ intervention type      | many-to-many             | `interventionTypes[]`, distinct and sorted; used for filtering and counts |
+| Trial → locations / countries  | one-to-many, embedded    | `locations[]`; `countries[]` is derived and distinct                      |
+| Trial → sponsor, collaborators | embedded                 | `sponsor`, `collaborators[]`                                              |
+| Trial → glossary terms         | by key                   | The UI links terms (phase, randomized, …) to `glossary.json`              |
+| Trial → change history         | one-to-many, in DynamoDB | `CHANGE#…` items under the trial's partition                              |
+| Trial → raw payload            | claim check              | `source.rawSha256` → the payload in the versioned raw S3 bucket           |
 
 Child records are embedded rather than normalized into separate files because they're always read together with their
 trial and never on their own.
@@ -208,21 +208,21 @@ One table per environment, designed around how it's accessed (single-table desig
 [`packages/pipeline/src/db/items.ts`](../packages/pipeline/src/db/items.ts) (keys and item schemas) and
 [`infra/modules/data`](../infra/modules/data/main.tf) (Terraform).
 
-| PK | SK | Item |
-|---|---|---|
-| `TRIAL#<nct>` | `META` | Current normalized trial, plus `contentKey`, `inCohort`, `firstSeenAt`, `syncedAt` |
-| `TRIAL#<nct>` | `CHANGE#<time>#<runId>` | What changed in one sync: `added`, `updated`, `renormalized`, `left_cohort` or `rejoined`, with field-level before/after |
-| `TRIAL#<nct>` | `RAWREF#<sha256>` | Pointer to the raw API payload in S3 |
-| `SYNC#<runId>` | `RUN` | Audit record for one sync: status, counts, quarantined records, error |
+| PK             | SK                      | Item                                                                                                                     |
+| -------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `TRIAL#<nct>`  | `META`                  | Current normalized trial, plus `contentKey`, `inCohort`, `firstSeenAt`, `syncedAt`                                       |
+| `TRIAL#<nct>`  | `CHANGE#<time>#<runId>` | What changed in one sync: `added`, `updated`, `renormalized`, `left_cohort` or `rejoined`, with field-level before/after |
+| `TRIAL#<nct>`  | `RAWREF#<sha256>`       | Pointer to the raw API payload in S3                                                                                     |
+| `SYNC#<runId>` | `RUN`                   | Audit record for one sync: status, counts, quarantined records, error                                                    |
 
 **GSI1** is sparse: only `META` items (`GSI1PK = "TRIAL"`) and `RUN` items (`GSI1PK = "SYNC_RUN"`) are in it.
 
-| Access pattern | Operation |
-|---|---|
-| Everything about one trial (state, history, raw refs) | `Query PK = TRIAL#<nct>` |
-| A trial's history only | `Query PK = TRIAL#<nct>, SK begins_with CHANGE#` |
-| All current trials (export, sync comparison) | `Query GSI1PK = TRIAL` |
-| Latest sync runs | `Query GSI1PK = SYNC_RUN`, newest first |
+| Access pattern                                        | Operation                                        |
+| ----------------------------------------------------- | ------------------------------------------------ |
+| Everything about one trial (state, history, raw refs) | `Query PK = TRIAL#<nct>`                         |
+| A trial's history only                                | `Query PK = TRIAL#<nct>, SK begins_with CHANGE#` |
+| All current trials (export, sync comparison)          | `Query GSI1PK = TRIAL`                           |
+| Latest sync runs                                      | `Query GSI1PK = SYNC_RUN`, newest first          |
 
 There is no `Scan` anywhere.
 

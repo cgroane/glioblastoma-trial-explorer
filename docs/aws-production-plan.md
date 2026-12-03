@@ -27,13 +27,13 @@ automatically from `main`, and production deploys the same commit after a manual
 times a day at most, and readers only read. So the backend's job is to keep a published copy of the data correct and
 current, and the reader-facing side is static files on a CDN.
 
-| | Why it matters here |
-|---|---|
-| Scale | CloudFront serves any number of readers. DynamoDB and Lambda never see reader traffic |
+|          | Why it matters here                                                                                  |
+| -------- | ---------------------------------------------------------------------------------------------------- |
+| Scale    | CloudFront serves any number of readers. DynamoDB and Lambda never see reader traffic                |
 | Security | No public API and no database reachable from the internet. The attack surface is a CDN serving files |
-| Speed | Pre-rendered HTML from edge caches. No cold starts or database calls on page loads |
-| Failure | If the backend fails, the last good site keeps serving. Readers can't be affected by a sync failure |
-| Cost | About $0/month at this size. Everything is pay-per-use, with nothing idle |
+| Speed    | Pre-rendered HTML from edge caches. No cold starts or database calls on page loads                   |
+| Failure  | If the backend fails, the last good site keeps serving. Readers can't be affected by a sync failure  |
+| Cost     | About $0/month at this size. Everything is pay-per-use, with nothing idle                            |
 
 ## Hosting
 
@@ -44,12 +44,12 @@ current, and the reader-facing side is static files on a CDN.
   it).
 - **Caching** by path:
 
-  | Path | Cache | Why |
-  |---|---|---|
-  | `/_next/static/*` (JS/CSS with a content hash in the name) | 1 year, `immutable` | A new build produces new file names |
-  | `/data/snapshots/<id>/*` | 1 year, `immutable` | Snapshot folders are never modified |
-  | `/data/manifest.json` | 60 s, then `stale-while-revalidate` | The pointer that changes when new data is published |
-  | HTML | Browser revalidates every time; CloudFront 5 min | Pages are rebuilt when data changes |
+  | Path                                                       | Cache                                            | Why                                                 |
+  | ---------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------- |
+  | `/_next/static/*` (JS/CSS with a content hash in the name) | 1 year, `immutable`                              | A new build produces new file names                 |
+  | `/data/snapshots/<id>/*`                                   | 1 year, `immutable`                              | Snapshot folders are never modified                 |
+  | `/data/manifest.json`                                      | 60 s, then `stale-while-revalidate`              | The pointer that changes when new data is published |
+  | HTML                                                       | Browser revalidates every time; CloudFront 5 min | Pages are rebuilt when data changes                 |
 
   The query string isn't part of the cache key. Filters run in the browser, so `/?status=open` is served from the
   same cached copy as `/`.
@@ -60,12 +60,12 @@ current, and the reader-facing side is static files on a CDN.
 
 ## Storage
 
-| Store | Holds | Settings |
-|---|---|---|
+| Store                                    | Holds                                                              | Settings                                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
 | **DynamoDB** (one table per environment) | Current state of every trial, its change history, sync run records | On-demand capacity, point-in-time recovery, Streams. Production also has deletion protection |
-| **S3 raw bucket** | Every raw API payload, by SHA-256 | Versioned, encrypted, private. Moves to Infrequent Access after 30 days |
-| **S3 site bucket** | The built site and the published data snapshots | Versioned, encrypted, private, read only by CloudFront |
-| **S3 state bucket** | Terraform state | Versioned, encrypted, TLS only, S3-native locking |
+| **S3 raw bucket**                        | Every raw API payload, by SHA-256                                  | Versioned, encrypted, private. Moves to Infrequent Access after 30 days                      |
+| **S3 site bucket**                       | The built site and the published data snapshots                    | Versioned, encrypted, private, read only by CloudFront                                       |
+| **S3 state bucket**                      | Terraform state                                                    | Versioned, encrypted, TLS only, S3-native locking                                            |
 
 Why DynamoDB rather than a relational database: the database is written by one job and read by one job, never by
 readers. It needs change tracking more than ad-hoc queries, and Streams provide change tracking for free. It also
@@ -115,12 +115,12 @@ deployed like code.
 
 ## Backend responsibilities
 
-| Component | Responsible for | Not responsible for |
-|---|---|---|
-| **Sync Lambda** | Fetching the cohort, validating input, normalizing, change detection, writing changes + history, the run record | Publishing; anything readers see |
-| **Publish Lambda** | Turning the table's current state into a published snapshot; refusing a suspicious one | Talking to ClinicalTrials.gov; building HTML |
-| **GitHub Actions** | Tests, infrastructure changes, building and uploading the site | Touching data. It can't write to `data/` |
-| **CloudFront + S3** | Serving files, caching, TLS, security headers | Any logic beyond the URL rewrite |
+| Component           | Responsible for                                                                                                 | Not responsible for                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| **Sync Lambda**     | Fetching the cohort, validating input, normalizing, change detection, writing changes + history, the run record | Publishing; anything readers see             |
+| **Publish Lambda**  | Turning the table's current state into a published snapshot; refusing a suspicious one                          | Talking to ClinicalTrials.gov; building HTML |
+| **GitHub Actions**  | Tests, infrastructure changes, building and uploading the site                                                  | Touching data. It can't write to `data/`     |
+| **CloudFront + S3** | Serving files, caching, TLS, security headers                                                                   | Any logic beyond the URL rewrite             |
 
 Both Lambdas are thin: they read their configuration (validated at cold start, so a misconfiguration fails on the first
 call with a readable error), build their dependencies, and call the same tested functions the local CLI uses. They run
@@ -132,15 +132,15 @@ or two publishes can never overlap.
 Each piece gets only what its job needs, scoped to its own environment. All names are prefixed `gte-<env>-`, and every
 policy is written against those prefixes.
 
-| Who | Can | Can't |
-|---|---|---|
-| **Sync Lambda** | Query/Put/Update this env's table; put objects under `raw/` | Read the site bucket; delete anything |
-| **Publish Lambda** | Query the table, read its stream; read/write `data/` in the site bucket; announce `SnapshotPublished` | Write the table; touch site HTML |
-| **Scheduler** | Invoke the sync Lambda | Anything else. Its trust policy checks `aws:SourceAccount` |
-| **CloudFront** | Read the site bucket (via OAC) | Write anything |
-| **CI: `gte-ci-plan`** | Read-only, for `terraform plan` on pull requests | Change anything |
-| **CI: `gte-ci-deploy-<env>`** | Manage that environment's resources | Touch the other environment; create IAM roles without the env's permissions boundary |
-| **CI: `gte-ci-refresh-<env>`** | Replace site files, invalidate the CDN | Apply Terraform, change IAM or Lambda, write `data/` (explicitly denied) |
+| Who                            | Can                                                                                                   | Can't                                                                                |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Sync Lambda**                | Query/Put/Update this env's table; put objects under `raw/`                                           | Read the site bucket; delete anything                                                |
+| **Publish Lambda**             | Query the table, read its stream; read/write `data/` in the site bucket; announce `SnapshotPublished` | Write the table; touch site HTML                                                     |
+| **Scheduler**                  | Invoke the sync Lambda                                                                                | Anything else. Its trust policy checks `aws:SourceAccount`                           |
+| **CloudFront**                 | Read the site bucket (via OAC)                                                                        | Write anything                                                                       |
+| **CI: `gte-ci-plan`**          | Read-only, for `terraform plan` on pull requests                                                      | Change anything                                                                      |
+| **CI: `gte-ci-deploy-<env>`**  | Manage that environment's resources                                                                   | Touch the other environment; create IAM roles without the env's permissions boundary |
+| **CI: `gte-ci-refresh-<env>`** | Replace site files, invalidate the CDN                                                                | Apply Terraform, change IAM or Lambda, write `data/` (explicitly denied)             |
 
 **No AWS keys exist in GitHub.** Workflows exchange a GitHub-signed OIDC token for credentials lasting at most an hour.
 Each role's trust policy names this repository and the exact context allowed to use it:
@@ -164,19 +164,19 @@ The pipeline never reads them, so there's nothing to protect or leak.
 The guiding rule: **a failure leaves the last good site in place.** Readers keep getting correct, slightly older data,
 and a person gets an email.
 
-| What fails | What happens | Who finds out |
-|---|---|---|
-| ClinicalTrials.gov slow or down | Every request has a timeout. Retries back off exponentially with jitter. The run is marked failed; nothing is written | `sync-errors` alarm |
-| The API returns empty or malformed data | Guards abort **before any write**: zero results; more than 10% invalid; or more than 20% of the cohort vanishing | `sync-errors` alarm; the reason is in the run record |
-| One bad record | Quarantined with the reason; the rest of the batch continues | Listed in the run record |
-| Sync crashes midway | Re-running is safe: unchanged trials aren't rewritten. Scheduler retries twice, then the event goes to a dead-letter queue | `sync-dlq-not-empty` alarm |
-| Two writers at once | Conditional writes reject the stale one. It's counted as a conflict, and the next run reconciles | Run record |
-| Publish sees a suspicious snapshot (trial count down > 20%, schema mismatch, empty cohort) | Refuses. The previous snapshot stays live. A person can force it after checking | `publish-refused` alarm |
-| Publish crashes | The stream retries, splits the batch to isolate a bad record, then sends it to a dead-letter queue. Publishing is idempotent, so retries are safe | `publish-errors`, `publish-dlq-not-empty` |
-| No successful sync for 24 h | — | `data-stale` alarm (missing data counts as failing). The site itself warns readers after 48 h |
-| Bad data reaches a build | Schema validation fails the build; nothing is uploaded | Failed workflow |
-| A deploy breaks the site | Smoke tests fail the workflow before production is offered. To roll back, redeploy the previous commit. Old JS/CSS files are kept, so open tabs don't break | Failed workflow |
-| A reader's data request hangs | The page times out after 15 s and offers "Try again". The first 25 trials, the chart and every trial page are already plain HTML | — |
+| What fails                                                                                 | What happens                                                                                                                                                | Who finds out                                                                                 |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| ClinicalTrials.gov slow or down                                                            | Every request has a timeout. Retries back off exponentially with jitter. The run is marked failed; nothing is written                                       | `sync-errors` alarm                                                                           |
+| The API returns empty or malformed data                                                    | Guards abort **before any write**: zero results; more than 10% invalid; or more than 20% of the cohort vanishing                                            | `sync-errors` alarm; the reason is in the run record                                          |
+| One bad record                                                                             | Quarantined with the reason; the rest of the batch continues                                                                                                | Listed in the run record                                                                      |
+| Sync crashes midway                                                                        | Re-running is safe: unchanged trials aren't rewritten. Scheduler retries twice, then the event goes to a dead-letter queue                                  | `sync-dlq-not-empty` alarm                                                                    |
+| Two writers at once                                                                        | Conditional writes reject the stale one. It's counted as a conflict, and the next run reconciles                                                            | Run record                                                                                    |
+| Publish sees a suspicious snapshot (trial count down > 20%, schema mismatch, empty cohort) | Refuses. The previous snapshot stays live. A person can force it after checking                                                                             | `publish-refused` alarm                                                                       |
+| Publish crashes                                                                            | The stream retries, splits the batch to isolate a bad record, then sends it to a dead-letter queue. Publishing is idempotent, so retries are safe           | `publish-errors`, `publish-dlq-not-empty`                                                     |
+| No successful sync for 24 h                                                                | —                                                                                                                                                           | `data-stale` alarm (missing data counts as failing). The site itself warns readers after 48 h |
+| Bad data reaches a build                                                                   | Schema validation fails the build; nothing is uploaded                                                                                                      | Failed workflow                                                                               |
+| A deploy breaks the site                                                                   | Smoke tests fail the workflow before production is offered. To roll back, redeploy the previous commit. Old JS/CSS files are kept, so open tabs don't break | Failed workflow                                                                               |
+| A reader's data request hangs                                                              | The page times out after 15 s and offers "Try again". The first 25 trials, the chart and every trial page are already plain HTML                            | —                                                                                             |
 
 Alarms go to an encrypted SNS topic that emails the operator, and recovery sends an OK notification too. Lambdas log
 structured JSON (queryable in CloudWatch Logs Insights), publish custom metrics through log lines (no extra API calls),
@@ -186,16 +186,16 @@ A monthly **AWS Budget** alarm covers the other kind of failure: a surprise bill
 
 ## What I'd change for a larger production
 
-| Situation | Change |
-|---|---|
-| A real organization | **One AWS account per environment** (AWS Organizations) instead of one account with environment-scoped policies. An account boundary is the strongest isolation AWS offers |
-| A custom domain | ACM certificate + Route 53 alias; HSTS preload |
-| Faster updates | Trigger the rebuild from the `SnapshotPublished` event (CodeBuild, or a GitHub dispatch) instead of a twice-daily check |
-| Pages need to update individually | Server-rendered Next.js on Lambda (OpenNext) with **incremental static regeneration**: revalidate just the changed trial pages, without a full rebuild |
-| Tens of thousands of trials | The list is already windowed and the page size stays constant, which holds to about 20k trials (a 2 MB compressed index). Beyond that: **OpenSearch** fed from the DynamoDB Stream, behind API Gateway + Lambda with cursor pagination. DynamoDB stays the source of truth, so the index can always be rebuilt from it |
-| More reader traffic | Nothing. It's a CDN |
-| Abuse or bots | AWS WAF with rate limiting (not worth $5+/month for a static demo; Shield Standard is already included) |
-| Compliance | Customer-managed KMS keys, CloudTrail data events, S3 access logs. All skipped here with written reasons in [`infra/.checkov.yaml`](../infra/.checkov.yaml), because the data is public |
+| Situation                         | Change                                                                                                                                                                                                                                                                                                                 |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A real organization               | **One AWS account per environment** (AWS Organizations) instead of one account with environment-scoped policies. An account boundary is the strongest isolation AWS offers                                                                                                                                             |
+| A custom domain                   | ACM certificate + Route 53 alias; HSTS preload                                                                                                                                                                                                                                                                         |
+| Faster updates                    | Trigger the rebuild from the `SnapshotPublished` event (CodeBuild, or a GitHub dispatch) instead of a twice-daily check                                                                                                                                                                                                |
+| Pages need to update individually | Server-rendered Next.js on Lambda (OpenNext) with **incremental static regeneration**: revalidate just the changed trial pages, without a full rebuild                                                                                                                                                                 |
+| Tens of thousands of trials       | The list is already windowed and the page size stays constant, which holds to about 20k trials (a 2 MB compressed index). Beyond that: **OpenSearch** fed from the DynamoDB Stream, behind API Gateway + Lambda with cursor pagination. DynamoDB stays the source of truth, so the index can always be rebuilt from it |
+| More reader traffic               | Nothing. It's a CDN                                                                                                                                                                                                                                                                                                    |
+| Abuse or bots                     | AWS WAF with rate limiting (not worth $5+/month for a static demo; Shield Standard is already included)                                                                                                                                                                                                                |
+| Compliance                        | Customer-managed KMS keys, CloudTrail data events, S3 access logs. All skipped here with written reasons in [`infra/.checkov.yaml`](../infra/.checkov.yaml), because the data is public                                                                                                                                |
 
 ## Cost at this size
 

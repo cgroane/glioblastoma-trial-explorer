@@ -1,0 +1,6 @@
+# Real values (e.g. alert emails) live in *.tfvars files that are never committed.
+*.tfvars
+!*.example.tfvars
+
+# Terraform build artifacts (Lambda zips)
+.build/

@@ -11,13 +11,19 @@
     "sync": "tsx --env-file-if-exists=../../.env.local src/cli/sync.ts",
     "export": "tsx --env-file-if-exists=../../.env.local src/cli/export.ts",
     "fixtures:refresh": "tsx src/cli/refresh-fixtures.ts",
-    "db:init": "tsx --env-file-if-exists=../../.env.local src/cli/db-init.ts"
+    "db:init": "tsx --env-file-if-exists=../../.env.local src/cli/db-init.ts",
+    "build:lambda": "node scripts/build-lambdas.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1183.0",
+    "@aws-sdk/client-eventbridge": "^3.1183.0",
     "@aws-sdk/client-s3": "^3.1183.0",
     "@aws-sdk/lib-dynamodb": "^3.1183.0",
     "@gte/shared": "*",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.164",
+    "esbuild": "^0.28.2"
   }
 }

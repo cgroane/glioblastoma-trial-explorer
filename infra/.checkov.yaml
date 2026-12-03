@@ -1,0 +1,65 @@
+# Checkov (IaC security scanner) — runs in CI on every PR: `checkov --config-file infra/.checkov.yaml -d infra`
+#
+# Findings were triaged, not silenced. Fixed: multipart-upload cleanup, SNS encryption, Lambda DLQ, PITR in
+# every env, env-scoped permissions boundary. Each skip below states why it doesn't fit THIS system (public,
+# regenerable data; static site; ~$0 budget) and what would change the decision.
+
+framework: terraform
+quiet: true
+compact: true
+skip-check:
+  # ── Encryption with customer-managed KMS keys ──────────────────────────────────────────────────────────
+  # Everything is already encrypted at rest with AWS-managed keys. CMKs add cost ($1/key/month + API calls)
+  # and key-policy complexity; they pay off for key-level audit, cross-account separation, or crypto-shredding.
+  # The data here is public registry data. Revisit if we ever store user data.
+  - CKV_AWS_145 # S3 KMS-by-default
+  - CKV_AWS_119 # DynamoDB CMK
+  - CKV_AWS_158 # CloudWatch Logs KMS
+  - CKV_AWS_297 # Scheduler CMK
+  - CKV_AWS_173 # Lambda env var encryption — env vars hold only resource names, no secrets
+
+  # ── Availability / DR beyond need ──────────────────────────────────────────────────────────────────────
+  # Every object is reproducible from the upstream registry + git; buckets are versioned and DynamoDB has PITR.
+  - CKV_AWS_144 # S3 cross-region replication
+  - CKV_AWS_310 # CloudFront origin failover (single S3 origin; S3 is 99.99% available)
+
+  # ── Logging volume vs value ────────────────────────────────────────────────────────────────────────────
+  # Sync runs are audited in DynamoDB (RUN items) and Lambda logs (30 days). No compliance retention requirement.
+  # Production hardening: CloudFront standard logs + S3 access logs to a dedicated log bucket.
+  - CKV_AWS_18 # S3 access logging
+  - CKV_AWS_86 # CloudFront access logging
+  - CKV_AWS_338 # 1-year log retention
+
+  # ── Edge protections that don't fit a static, read-only site ───────────────────────────────────────────
+  # No forms, logins or APIs to attack; CloudFront includes Shield Standard (L3/L4 DDoS). WAF costs ≥ $5/month
+  # per web ACL. Production hardening: WAF with a rate-based rule + AWS managed common rules.
+  - CKV_AWS_68 # WAF on CloudFront
+  - CKV2_AWS_47 # WAF Log4j rule (no Java anywhere)
+  - CKV_AWS_374 # Geo restriction — public health information, intentionally global
+  - CKV2_AWS_42 # Custom SSL certificate — no custom domain in the demo
+  - CKV_AWS_174 # TLS 1.2 minimum — not selectable with the default *.cloudfront.net certificate; comes with the custom domain
+
+  # ── Lambda ─────────────────────────────────────────────────────────────────────────────────────────────
+  # VPC: the functions only call DynamoDB/S3 (IAM-authenticated) and a public API; a VPC would need a NAT
+  # gateway (~$32/month) for no isolation benefit.
+  - CKV_AWS_117
+  # Code signing: the only deployer is CI via OIDC with a scoped role. Hardening option for multi-team orgs.
+  - CKV_AWS_272
+  # The publisher is invoked synchronously by a stream mapping — its failures go to the mapping's on-failure
+  # SQS destination (configured). A function-level DLQ only applies to async invokes (the sync Lambda has one).
+  - CKV_AWS_116
+
+  # ── IAM checks that flag necessary wildcards ───────────────────────────────────────────────────────────
+  # X-Ray, CloudWatch PutMetricData and CloudFront don't support resource-level permissions, and the CI deploy
+  # role must be able to write infrastructure. Mitigations: env-scoped resource ARNs wherever AWS allows,
+  # a mandatory permissions boundary on every role CI creates, and an explicit Deny on removing it.
+  - CKV_AWS_355
+  - CKV_AWS_356
+  - CKV_AWS_109
+  - CKV_AWS_111
+  - CKV_AWS_288
+  - CKV_AWS_289
+  - CKV_AWS_290
+
+  # ── Not applicable ─────────────────────────────────────────────────────────────────────────────────────
+  - CKV2_AWS_62 # S3 event notifications — nothing consumes bucket events (changes flow via DynamoDB Streams)

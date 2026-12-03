@@ -1,0 +1,3 @@
+# Copied from the pipeline's snapshot at build time (scripts/copy-data.mjs) — an artifact, not source.
+public/data/
+next-env.d.ts

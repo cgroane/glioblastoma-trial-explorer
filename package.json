@@ -24,7 +24,8 @@
     "fixtures:refresh": "npm run fixtures:refresh -w @gte/pipeline",
     "db:init": "npm run db:init -w @gte/pipeline",
     "test:int": "vitest run --project integration",
-    "seed": "npm run db:init && npm run sync && npm run export"
+    "seed": "npm run db:init && npm run sync && npm run export",
+    "build:lambda": "npm run build:lambda -w @gte/pipeline"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",

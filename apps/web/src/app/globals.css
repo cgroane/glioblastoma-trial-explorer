@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. Components use roles (bg-surface, text-ink-2), never raw hex, so light/dark swap in one place.
+ * Dark mode is a selected palette (not an inverted one), following the OS setting.
+ * Contrast (WCAG AA): ink-3 on bg ≥ 4.5:1 in both modes; accent links ≥ 4.5:1.
+ */
+:root {
+  color-scheme: light;
+  --bg: #fcfcfb;
+  --surface: #ffffff;
+  --surface-2: #f4f3f0;
+  --border: #e2e0da;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --ink-3: #6b6a65;
+  --accent: #256abf;
+  --accent-ink: #ffffff;
+  --focus: #2a78d6;
+
+  /* Status (reserved; always paired with a label/icon) */
+  --good: #0ca30c;
+  --good-ink: #006300;
+  --warn: #fab219;
+  --warn-ink: #7a4f00;
+  --warn-bg: #fff6e0;
+
+  /*
+   * Sequential blue ramp for the matrix: 5 count bins, light → dark. Validated as an ordinal ramp (dataviz
+   * validate_palette.js --ordinal): monotone lightness, visible step gaps, lightest bin ≥ 2:1 vs surface.
+   * Count text on each bin ≥ 4.5:1 (WCAG AA).
+   */
+  --seq-1: #86b6ef;
+  --seq-2: #5598e7;
+  --seq-3: #256abf;
+  --seq-4: #184f95;
+  --seq-5: #0d366b;
+  --seq-ink-1: #0b0b0b;
+  --seq-ink-2: #0b0b0b;
+  --seq-ink-3: #ffffff;
+  --seq-ink-4: #ffffff;
+  --seq-ink-5: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #121211;
+    --surface: #1a1a19;
+    --surface-2: #242422;
+    --border: #383835;
+    --ink: #f0efec;
+    --ink-2: #c3c2b7;
+    --ink-3: #a09f95;
+    --accent: #6da7ec;
+    --accent-ink: #0b0b0b;
+    --focus: #6da7ec;
+
+    --good: #0ca30c;
+    --good-ink: #5fd35f;
+    --warn: #fab219;
+    --warn-ink: #fcc75a;
+    --warn-bg: #2e2510;
+
+    /* Dark: low counts sit nearer the surface, high counts get brighter (validated separately vs #1a1a19). */
+    --seq-1: #184f95;
+    --seq-2: #256abf;
+    --seq-3: #3987e5;
+    --seq-4: #6da7ec;
+    --seq-5: #9ec5f4;
+    --seq-ink-1: #ffffff;
+    --seq-ink-2: #ffffff;
+    --seq-ink-3: #0b0b0b;
+    --seq-ink-4: #0b0b0b;
+    --seq-ink-5: #0b0b0b;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-good: var(--good);
+  --color-good-ink: var(--good-ink);
+  --color-warn: var(--warn);
+  --color-warn-ink: var(--warn-ink);
+  --color-warn-bg: var(--warn-bg);
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html {
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--bg);
+}
+
+/* One visible, consistent focus style for every interactive element. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Windows High Contrast / forced colors: keep matrix cells distinguishable without our fills. */
+@media (forced-colors: active) {
+  .matrix-cell {
+    border: 1px solid CanvasText;
+  }
+}

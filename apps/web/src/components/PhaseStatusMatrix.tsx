@@ -44,7 +44,7 @@ export function PhaseStatusMatrix({ counts, rows, cols, selectedStatus, selected
     (s === null ? selectedStatus.length === 0 : only(selectedStatus, s)) &&
     (p === null ? selectedPhase.length === 0 : only(selectedPhase, p));
 
-  const describe = (s: StatusGroup | null, p: PhaseGroup | null, n: number) => {
+  const describeCell = (s: StatusGroup | null, p: PhaseGroup | null, n: number) => {
     const where = [p ? PHASE_GROUP[p].label : "All phases", s ? STATUS_GROUP[s].label : "all statuses"].join(
       ", ",
     );
@@ -54,7 +54,7 @@ export function PhaseStatusMatrix({ counts, rows, cols, selectedStatus, selected
 
   const cellButton = (s: StatusGroup | null, p: PhaseGroup | null, n: number, variant: "cell" | "total") => {
     const selected = isSelected(s, p);
-    const label = describe(s, p, n);
+    const label = describeCell(s, p, n);
     if (n === 0) {
       return (
         <span className="flex h-11 items-center justify-center text-ink-3" role="img" aria-label={`${label}`}>

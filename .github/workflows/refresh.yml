@@ -1,0 +1,80 @@
+# Data refresh (D-017). The pipeline syncs at 06:00 and 18:00 UTC and publishes a new snapshot only when the
+# data changed. The pages are static, so they must be rebuilt to show it. This checks each environment and
+# rebuilds only when the live site is behind the published data.
+#
+# Safety: no human approval here, so it uses the narrow gte-ci-refresh-<env> role (site files + CDN
+# invalidation only; no infrastructure, no IAM, can't touch data/) and it rebuilds the commit ALREADY live in
+# that environment (from /build.json) — so it can never ship unreviewed code to prod.
+name: Refresh data
+
+on:
+  schedule:
+    - cron: "40 6,18 * * *" # 40 min after each sync: publish takes ~2 min; scheduled runs can start late
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  refresh:
+    name: ${{ matrix.env }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [staging, prod]
+    concurrency:
+      group: deploy-${{ matrix.env }}
+      cancel-in-progress: false
+    env:
+      TF_DIR: infra/envs/${{ matrix.env }}
+      TF_IN_AUTOMATION: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/gte-ci-refresh-${{ matrix.env }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+      - name: Is the site behind the published data?
+        id: check
+        run: |
+          terraform -chdir="$TF_DIR" init -input=false -backend-config="bucket=gte-tfstate-${{ vars.AWS_ACCOUNT_ID }}" > /dev/null
+          if ! url="$(terraform -chdir="$TF_DIR" output -raw site_url 2>/dev/null)"; then
+            echo "::notice::${{ matrix.env }} is not deployed yet — nothing to refresh"; echo "stale=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          build="$(curl -sf "$url/build.json")" || { echo "::notice::no build.json on $url (deployed before refreshes existed)"; echo "stale=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          built="$(jq -r .snapshotId <<< "$build")"
+          commit="$(jq -r .commit <<< "$build")"
+          live="$(curl -sf "$url/data/manifest.json" | jq -r .snapshotId)"
+          echo "site built from $built (commit ${commit:0:7}); latest published snapshot $live"
+          if [ "$built" = "$live" ]; then echo "stale=false" >> "$GITHUB_OUTPUT"; else
+            echo "stale=true" >> "$GITHUB_OUTPUT"; echo "commit=$commit" >> "$GITHUB_OUTPUT"
+            echo "### ${{ matrix.env }}: rebuilding for snapshot \`$live\` (was \`$built\`), code \`${commit:0:7}\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Check out the commit that is live in ${{ matrix.env }}
+        if: steps.check.outputs.stale == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.check.outputs.commit }}
+          persist-credentials: false
+      - if: steps.check.outputs.stale == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Rebuild and publish (same script as a deploy; the build validates the new data)
+        if: steps.check.outputs.stale == 'true'
+        run: |
+          npm ci
+          terraform -chdir="$TF_DIR" init -input=false -backend-config="bucket=gte-tfstate-${{ vars.AWS_ACCOUNT_ID }}" > /dev/null
+          scripts/deploy-site.sh "${{ matrix.env }}"

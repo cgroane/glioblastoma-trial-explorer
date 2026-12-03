@@ -149,9 +149,12 @@ export default async function TrialPage({ params }: Props) {
         </p>
         {t.eligibility.criteria && (
           <details className="mt-4 rounded-lg border border-line p-4">
-            <summary className="cursor-pointer font-medium">
-              Full <Term slug="eligibility">eligibility criteria</Term>
-            </summary>
+            {/* Plain text only: a <summary> is itself a button, so a glossary button inside it would be a
+                control inside a control (axe: nested-interactive). The term is explained once opened. */}
+            <summary className="cursor-pointer font-medium">Full eligibility criteria</summary>
+            <p className="mt-3 text-sm text-ink-2">
+              The sponsor&apos;s own <Term slug="eligibility">eligibility criteria</Term>, as registered.
+            </p>
             <p className="mt-3 text-sm leading-relaxed whitespace-pre-line text-ink-2">
               {t.eligibility.criteria}
             </p>

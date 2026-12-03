@@ -1,0 +1,41 @@
+# Trunk-based promotion: every merge to main is checked, deployed to staging automatically, then waits for a
+# human approval (GitHub environment "production", required reviewer) before the SAME commit goes to prod.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      id-token: write
+    secrets: inherit
+
+  staging:
+    needs: ci
+    uses: ./.github/workflows/deploy-env.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      env: staging
+      github-environment: staging
+    secrets: inherit
+
+  prod:
+    needs: staging
+    uses: ./.github/workflows/deploy-env.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      env: prod
+      github-environment: production # required reviewer → the job waits here for approval
+    secrets: inherit

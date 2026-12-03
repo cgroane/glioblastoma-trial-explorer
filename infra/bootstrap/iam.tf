@@ -5,6 +5,7 @@
 #   gte-ci-deploy-staging  ← GitHub environment "staging"     manages only gte-staging-* resources
 #   gte-ci-deploy-prod     ← GitHub environment "production"  manages only gte-prod-* resources;
 #                            the environment requires a human approval in GitHub before the job even starts
+#   gte-ci-refresh-<env>   ← scheduled rebuild on main     site files + CDN invalidation only (bottom of file)
 #
 # Privilege-escalation guard: deploy roles may create IAM roles ONLY if those roles carry the environment's
 # permissions boundary (gte-<env>-boundary). So even a compromised workflow can't mint an admin role.
@@ -216,4 +217,87 @@ data "aws_iam_policy_document" "deploy" {
     actions   = ["iam:DeleteRolePermissionsBoundary"]
     resources = ["*"]
   }
+}
+
+# ── Data-refresh roles (scheduled site rebuild, D-017) ────────────────────────────────────────────────────────
+# The publisher Lambda writes a new snapshot whenever the data changes; the static pages must be rebuilt to
+# show it. That rebuild runs on a schedule with no human in the loop, so it does NOT get the deploy role:
+# it can replace the site's pages and invalidate the CDN — and nothing else. No infrastructure, no IAM, and an
+# explicit Deny on data/ (owned by the publisher). It also rebuilds the commit already live in that env
+# (read from the site's build.json), so it can never ship unreviewed code to prod.
+#
+#   gte-ci-refresh-<env>   ← workflows on main (refresh.yml)
+
+data "aws_iam_policy_document" "trust_refresh" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["${local.oidc_sub_prefix}:ref:refs/heads/main"]
+    }
+  }
+}
+
+resource "aws_iam_role" "ci_refresh" {
+  for_each             = local.environments
+  name                 = "gte-ci-refresh-${each.key}"
+  assume_role_policy   = data.aws_iam_policy_document.trust_refresh.json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "refresh" {
+  for_each = local.environments
+
+  # `terraform output` (bucket + distribution names) reads this env's state; read-only, no lock needed.
+  statement {
+    sid       = "ReadState"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.state.arn]
+  }
+  statement {
+    sid       = "ReadStateObjects"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.state.arn}/envs/${each.key}/*"]
+  }
+
+  statement {
+    sid       = "SiteBucketList"
+    actions   = ["s3:ListBucket"]
+    resources = ["arn:aws:s3:::gte-${each.key}-site-${local.account_id}"]
+  }
+  statement {
+    sid       = "SiteObjects"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["arn:aws:s3:::gte-${each.key}-site-${local.account_id}/*"]
+  }
+  statement {
+    sid       = "NeverTouchPublishedData"
+    effect    = "Deny"
+    actions   = ["s3:PutObject", "s3:DeleteObject"]
+    resources = ["arn:aws:s3:::gte-${each.key}-site-${local.account_id}/data/*"]
+  }
+
+  # Distribution IDs are random, so this can't be name-scoped; an invalidation only empties the cache.
+  statement {
+    sid       = "Invalidate"
+    actions   = ["cloudfront:CreateInvalidation"]
+    resources = ["arn:aws:cloudfront::${local.account_id}:distribution/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "ci_refresh" {
+  for_each = local.environments
+  name     = "refresh-${each.key}"
+  role     = aws_iam_role.ci_refresh[each.key].id
+  policy   = data.aws_iam_policy_document.refresh[each.key].json
 }

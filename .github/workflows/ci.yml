@@ -1,0 +1,145 @@
+# Quality gate. Runs on every pull request, and on every push to main (deploy.yml calls it before anything
+# ships), so main can only deploy what passed exactly these checks.
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a PR cancels that PR's previous run; runs on main are never cancelled.
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Lint · typecheck · unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npx vitest run --project unit
+      - name: Lambda bundles build
+        run: npm run build:lambda
+
+  integration:
+    name: Integration (DynamoDB Local) · end-to-end (Playwright + axe)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      dynamodb:
+        image: amazon/dynamodb-local:3.3.2 # same tag as docker-compose.yml
+        ports: ["8000:8000"]
+    env:
+      DYNAMODB_ENDPOINT: http://localhost:8000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Wait for DynamoDB Local
+        run: |
+          for _ in $(seq 30); do curl -s -o /dev/null http://localhost:8000 && exit 0; sleep 1; done
+          echo "::error::DynamoDB Local did not start"; exit 1
+      - run: npm run test:int
+      - name: Seed a snapshot from recorded fixtures (deterministic, no network)
+        run: cp .env.example .env.local && npm run seed
+      - name: Build the static site
+        run: npm run build -w @gte/web
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: End-to-end + accessibility (desktop and mobile, light and dark)
+        run: npm run test:e2e -w @gte/web
+      - name: Keep the report when something fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7
+
+  terraform:
+    name: Terraform fmt · validate · Checkov
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive -diff infra
+      - name: Validate every root module
+        run: |
+          for dir in infra/bootstrap infra/envs/staging infra/envs/prod; do
+            terraform -chdir="$dir" init -backend=false -input=false > /dev/null
+            terraform -chdir="$dir" validate
+          done
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Checkov (IaC security scan; skips are justified in infra/.checkov.yaml)
+        run: |
+          pip install --quiet checkov==3.4.5
+          checkov --config-file infra/.checkov.yaml -d infra
+
+  plan:
+    name: Plan (${{ matrix.env }})
+    needs: [check, terraform]
+    # Fork PRs get no AWS credentials (GitHub withholds the OIDC token), so they skip the plan.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # OIDC → short-lived credentials for the READ-ONLY role gte-ci-plan
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [staging, prod]
+    env:
+      TF_DIR: infra/envs/${{ matrix.env }}
+      TF_IN_AUTOMATION: "1"
+      TF_VAR_alarm_email: ${{ secrets.ALARM_EMAIL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci && npm run build:lambda # Terraform zips the bundles; their hashes are part of the plan
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/gte-ci-plan
+          aws-region: us-east-1
+          mask-aws-account-id: true
+      - run: terraform -chdir="$TF_DIR" init -input=false -backend-config="bucket=gte-tfstate-${{ vars.AWS_ACCOUNT_ID }}"
+      - name: Plan
+        run: |
+          terraform -chdir="$TF_DIR" plan -input=false -lock-timeout=120s -out=tfplan -no-color > /dev/null
+          terraform -chdir="$TF_DIR" show -json tfplan | node .github/scripts/plan-summary.mjs "${{ matrix.env }}" >> "$GITHUB_STEP_SUMMARY"

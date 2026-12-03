@@ -40,6 +40,8 @@ export interface ExplorerSeed {
   view: View;
 }
 
+const LOAD_TIMEOUT_MS = 15_000; // ~2 MB at 20k trials: seconds even on slow 3G-class connections
+
 type Load = { state: "loading" } | { state: "ready"; items: Indexed[] } | { state: "error" };
 
 /**
@@ -54,7 +56,8 @@ function useSnapshotIndex(url: string, snapshotId: string) {
   useEffect(() => {
     const abort = new AbortController();
     setLoad({ state: "loading" });
-    fetch(url, { signal: abort.signal })
+    // A stalled connection must end in the error state (with a retry button), not "Loading…" forever.
+    fetch(url, { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(LOAD_TIMEOUT_MS)]) })
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json() as Promise<Partial<SnapshotIndex>>;

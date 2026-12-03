@@ -3,7 +3,7 @@
 #   npm run local:down  → stop
 services:
   dynamodb:
-    image: amazon/dynamodb-local:latest
+    image: amazon/dynamodb-local:3.3.2 # pinned; CI uses the same tag
     # -inMemory keeps dev disposable; re-seed with `npm run sync` (uses fixtures by default).
     command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
     ports:

@@ -25,11 +25,9 @@ data "aws_caller_identity" "current" {}
 locals {
   name_prefix = "gte-${var.env}"
   account_id  = data.aws_caller_identity.current.account_id
-}
-
-# Created by infra/bootstrap; every role this stack creates must carry it.
-data "aws_iam_policy" "boundary" {
-  name = "${local.name_prefix}-boundary"
+  # Created by infra/bootstrap; every role this stack creates must carry it. Built as a string rather than
+  # looked up with a data source: the lookup needs iam:GetPolicy*, which the CI deploy role deliberately lacks.
+  boundary_arn = "arn:aws:iam::${local.account_id}:policy/${local.name_prefix}-boundary"
 }
 
 module "data" {
@@ -53,7 +51,7 @@ module "pipeline" {
   name_prefix              = local.name_prefix
   region                   = var.region
   account_id               = local.account_id
-  permissions_boundary_arn = data.aws_iam_policy.boundary.arn
+  permissions_boundary_arn = local.boundary_arn
   table_name               = module.data.table_name
   table_arn                = module.data.table_arn
   stream_arn               = module.data.stream_arn

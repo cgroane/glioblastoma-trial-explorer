@@ -2,7 +2,7 @@
   "name": "glioblastoma-trial-explorer",
   "private": true,
   "type": "module",
-  "description": "Explore recurrent glioblastoma clinical trials: ClinicalTrials.gov → DynamoDB → static site on CloudFront.",
+  "description": "Explore recurrent glioblastoma clinical trials: ClinicalTrials.gov \u2192 DynamoDB \u2192 static site on CloudFront.",
   "license": "MIT",
   "workspaces": [
     "packages/*",
@@ -33,5 +33,8 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "playwright-core": "1.65.1"
   }
 }

@@ -37,6 +37,13 @@ echo "→ snapshot $SNAPSHOT"
 SNAPSHOT_DIR="$WORK/data" npm run build -w @gte/web --silent
 OUT="$ROOT/apps/web/out"
 
+# What's live, machine-readable: the scheduled refresh (refresh.yml) compares snapshotId with the current
+# manifest, and rebuilds THIS commit — never newer, unreviewed code.
+COMMIT="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo "${GITHUB_SHA:-unknown}")"
+DIRTY="$([ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ] && echo true || echo false)"
+printf '{"commit":"%s","dirty":%s,"snapshotId":"%s","builtAt":"%s"}\n' \
+  "$COMMIT" "$DIRTY" "$SNAPSHOT" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$OUT/build.json"
+
 # ── 4. Upload (order matters: assets before the HTML that references them) ─────────────────────────────
 aws s3 sync "$OUT/_next/static" "s3://$BUCKET/_next/static" --only-show-errors \
   --cache-control "public, max-age=31536000, immutable"
@@ -51,7 +58,7 @@ aws cloudfront create-invalidation --distribution-id "$DIST" --paths "/*" --quer
 
 # ── 6. Smoke test (retry while the invalidation propagates) ─────────────────────────────────────────────
 TRIAL="$(node -p "require('$WORK/data/snapshots/$SNAPSHOT/index.json').trials[0].id")"
-for path in "/" "/trials/$TRIAL/" "/glossary/" "/about/" "/data/manifest.json"; do
+for path in "/" "/trials/$TRIAL/" "/glossary/" "/about/" "/data/manifest.json" "/build.json"; do
   for attempt in 1 2 3 4 5 6; do
     code="$(curl -s -o /dev/null -w '%{http_code}' "$URL$path")"
     [ "$code" = 200 ] && break

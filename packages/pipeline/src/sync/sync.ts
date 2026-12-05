@@ -103,11 +103,20 @@ export async function runSync(opts: SyncOptions): Promise<RunItem> {
 
     // ── Normalize & validate ────────────────────────────────────────────────────────────────────────────
     const valid = new Map<string, { trial: Trial; rawCanonical: string }>();
+    const returned = new Set<string>();
+    let unreadableId = false;
     for (const result of studies.map(normalizeStudy)) {
-      if (!result.ok) quarantine(result.id, result.stage, result.errors);
-      else if (valid.has(result.trial.id))
+      if (!result.ok) {
+        quarantine(result.id, result.stage, result.errors);
+        if (!result.id) {
+          unreadableId = true;
+        } else returned.add(result.id);
+      } else if (valid.has(result.trial.id)) {
         quarantine(result.trial.id, "duplicate", ["duplicate id in source"]);
-      else valid.set(result.trial.id, result);
+      } else {
+        valid.set(result.trial.id, result);
+        returned.add(result.trial.id);
+      }
     }
     counts.valid = valid.size;
 
@@ -121,7 +130,9 @@ export async function runSync(opts: SyncOptions): Promise<RunItem> {
     // ── Compare with what's stored ──────────────────────────────────────────────────────────────────────
     const existing = new Map((await repo.listTrials()).map((t) => [t.id, t]));
     const cohort = [...existing.values()].filter((t) => t.inCohort);
-    const leaving = cohort.filter((t) => !valid.has(t.id));
+    const leaving = unreadableId ? [] : cohort.filter((t) => !returned.has(t.id));
+    if (unreadableId) log.warn("skipping cohort removals: a source record had no readable id", { runId });
+
     if (cohort.length > 0) {
       const dropPct = (leaving.length / cohort.length) * 100;
       if (dropPct > maxCohortDropPct) {

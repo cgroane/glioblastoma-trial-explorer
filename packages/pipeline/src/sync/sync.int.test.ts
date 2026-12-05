@@ -99,6 +99,37 @@ describe("runSync (DynamoDB Local)", () => {
     expect(run.quarantined[0]).toMatchObject({ id: idOf(studies[0]!), stage: "raw" });
   });
 
+  it("keeps a stored trial in the cohort when it comes back invalid (quarantined ≠ left)", async () => {
+    const { repo, rawStore } = await setup();
+    await runSync({ repo, rawStore, source: staticSource(studies) });
+
+    studies[0]!.protocolSection.statusModule.overallStatus = "SOMETHING_NEW";
+    const run = await runSync({ repo, rawStore, source: staticSource(studies) });
+
+    expect(run.counts).toMatchObject({ quarantined: 1, leftCohort: 0 });
+    const stored = (await repo.listTrials()).find((t) => t.id === idOf(studies[0]!));
+    expect(stored?.inCohort).toBe(true); // last good version stays live
+    expect((await repo.getHistory(idOf(studies[0]!))).map((h) => h.kind)).toEqual(["added"]);
+  });
+
+  it("skips cohort removals for a run in which a record had no readable id", async () => {
+    const { repo, rawStore } = await setup();
+    await runSync({ repo, rawStore, source: staticSource(studies) });
+    const [gone, unreadable, ...rest] = studies;
+    const goneId = idOf(gone!);
+    (unreadable!.protocolSection.identificationModule as { nctId?: unknown }).nctId = undefined;
+
+    // `gone` is missing, but so is a trial we can't identify — it might be `gone`, so remove nothing.
+    const unsure = await runSync({ repo, rawStore, source: staticSource([unreadable!, ...rest]) });
+    expect(unsure.counts).toMatchObject({ quarantined: 1, leftCohort: 0 });
+    expect((await repo.listTrials()).find((t) => t.id === goneId)?.inCohort).toBe(true);
+
+    // The next clean run resolves it.
+    const clean = await runSync({ repo, rawStore, source: staticSource(rest) });
+    expect(clean.counts?.leftCohort).toBe(2); // `gone`, and the trial that was unreadable
+    expect((await repo.listTrials()).find((t) => t.id === goneId)?.inCohort).toBe(false);
+  });
+
   it("quarantines a record too large for DynamoDB instead of failing the batch", async () => {
     const { repo, rawStore } = await setup();
     studies[0]!.protocolSection.eligibilityModule.eligibilityCriteria = "x".repeat(400_000);

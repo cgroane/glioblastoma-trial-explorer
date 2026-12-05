@@ -7,7 +7,7 @@ import { applyOverrides, type Override } from "./overrides.ts";
 import { toSummary } from "./summary.ts";
 
 /**
- * Cache-Control per object type (D-016). Snapshot files are content-versioned and never rewritten, so they can
+ * Cache-Control per object type. Snapshot files are content-versioned and never rewritten, so they can
  * be cached forever. The manifest is the only mutable pointer, so it's cached briefly.
  */
 export const CACHE = {

@@ -219,7 +219,7 @@ data "aws_iam_policy_document" "deploy" {
   }
 }
 
-# ── Data-refresh roles (scheduled site rebuild, D-017) ────────────────────────────────────────────────────────
+# ── Data-refresh roles (scheduled site rebuild) ───────────────────────────────────────────────────────────────
 # The publisher Lambda writes a new snapshot whenever the data changes; the static pages must be rebuilt to
 # show it. That rebuild runs on a schedule with no human in the loop, so it does NOT get the deploy role:
 # it can replace the site's pages and invalidate the CDN — and nothing else. No infrastructure, no IAM, and an

@@ -11,7 +11,7 @@ import { Trial } from "./trial.ts";
  * Why split index vs detail: the list/chart needs ~15 fields × 131 trials; detail pages need long text
  * (eligibility criteria median ≈5 KB, max ≈17 KB per trial). Shipping everything to the list page would
  * multiply its payload for text nobody reads there. Snapshot folders are immutable and versioned, so they
- * can be cached forever; only the manifest changes (see D-016 caching).
+ * can be cached forever; only the manifest changes.
  */
 
 export const SNAPSHOT_SCHEMA_VERSION = 1 as const;

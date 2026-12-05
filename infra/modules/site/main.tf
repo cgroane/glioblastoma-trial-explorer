@@ -90,7 +90,7 @@ resource "aws_cloudfront_function" "index_rewrite" {
   JS
 }
 
-# ── Caching (D-016) ───────────────────────────────────────────────────────────────────────────────────────
+# ── Caching ───────────────────────────────────────────────────────────────────────────────────────────────
 # Objects carry their own Cache-Control (set at upload). These policies let CloudFront honor it (min 0)
 # while defining the cache key and compression.
 

@@ -53,7 +53,7 @@ const queryWords = (q: string) => normalize(q).split(" ").filter(Boolean);
 /**
  * Every query word must appear (AND), as a word prefix ("temo" finds "temozolomide"). A linear scan: ~1 ms
  * per 10k trials. Beyond what one browser should download (≈10–20k trials), search moves server-side
- * (OpenSearch, D-015).
+ * (OpenSearch; see docs/aws-production-plan.md).
  */
 export function matchesQuery(haystack: string, q: string | readonly string[]): boolean {
   const words = typeof q === "string" ? queryWords(q) : q;

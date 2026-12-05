@@ -15,7 +15,7 @@ services:
       retries: 15
 
   opensearch:
-    # Only needed for the search-indexer tests (D-015). Not deployed in AWS for the demo.
+    # Only needed for the search-indexer tests. Not deployed in AWS for the demo.
     image: opensearchproject/opensearch:2
     profiles: ["search"]
     environment:

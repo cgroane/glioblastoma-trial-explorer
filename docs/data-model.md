@@ -235,7 +235,9 @@ There is no `Scan` anywhere.
 - **No lost updates.** Each write is conditional on the `contentKey` that was read (optimistic locking). The `META` update
   and its `CHANGE` entry are written in one transaction, so state never changes without its history.
 - **Soft delete.** A trial that leaves the cohort is marked `inCohort = false` and gets a `left_cohort` entry. Its
-  history stays, and if it comes back it's recorded as `rejoined` rather than looking new.
+  history stays, and if it comes back it's recorded as `rejoined` rather than looking new. Only trials the registry
+  stopped returning count as leaving: one it still returns but that fails validation is quarantined and keeps its last
+  good version. If any record arrives without a readable ID, nothing is removed that run, since it could be any trial.
 - **Size limit.** DynamoDB items max out at 400 KB. Raw payloads go to S3 (the claim-check pattern), and any normalized
   record over 350 KB is quarantined rather than failing the batch.
 
